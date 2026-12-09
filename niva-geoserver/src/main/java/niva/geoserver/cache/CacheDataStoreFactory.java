@@ -9,6 +9,10 @@ import java.util.Map;
 import java.util.logging.Logger;
 import java.util.Collections;
 import niva.geotools.convert.StringToParams;
+
+import org.geoserver.catalog.ResourcePool;
+import org.geoserver.platform.GeoServerExtensions;
+import org.geoserver.platform.GeoServerResourceLoader;
 import org.geotools.api.data.DataStore;
 import org.geotools.api.data.DataStoreFactorySpi;
 import org.geotools.api.data.DataStoreFinder;
@@ -66,8 +70,10 @@ public class CacheDataStoreFactory implements DataStoreFactorySpi {
 			throw new IOException("Missing namespace");
 		}
 		LOGGER.info("Creating CacheDataStore with backend: " + params.get(BACKEND_PARAM.key));
-		final Map<String, ?> backendParams = StringToParams.createParams((String)params.get(BACKEND_PARAM.key));
+		Map<String, ?> backendParams = StringToParams.createParams((String)params.get(BACKEND_PARAM.key));
 		createNamespaceParameter(backendParams, ns);
+		backendParams = resolvePaths(backendParams);
+		
 		final DataStore backend = DataStoreFinder.getDataStore(backendParams);
 		if (backend == null) {
 			throw new IOException("Passed backendparams {" + backendParams + "} doesn't give a DataStore.");
@@ -76,9 +82,9 @@ public class CacheDataStoreFactory implements DataStoreFactorySpi {
 		final String cacheParamString = (String)params.get(CACHE_PARAM.key);
 		final DataStore cache;
 		if (cacheParamString != null) {
-			final Map<String, ?> cacheParams = StringToParams.createParams(cacheParamString);
+			Map<String, ?> cacheParams = StringToParams.createParams(cacheParamString);
 			createNamespaceParameter(cacheParams, ns);
-			
+			cacheParams = resolvePaths(cacheParams);
 			cache = DataStoreFinder.getDataStore(cacheParams);
 			if (cache == null) {
 				throw new IOException("Passed cacheparams {" + cacheParams + "} doesn't give a DataStore.");
@@ -123,6 +129,15 @@ public class CacheDataStoreFactory implements DataStoreFactorySpi {
 				LOGGER.warning("Unknown type for namespace parameter {" + namespaceType.getName() + "}");
 			}
 		}
+	}
+	
+	private Map<String, ?> resolvePaths(Map<String, ?> params) {
+		GeoServerResourceLoader loader = GeoServerExtensions.bean(GeoServerResourceLoader.class);
+		if (loader == null) {
+			LOGGER.warning("GeoServerResourceLoader not found, can't resolve paths in connection parameters.");
+			return params;
+		}
+		return ResourcePool.getParams(params, loader);
 	}
 	
 	@Override
